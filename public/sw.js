@@ -1,4 +1,4 @@
-const CACHE = "writestep-shell-v2";
+const CACHE = "writestep-shell-v3";
 self.addEventListener("install", (event) => {
   event.waitUntil(
     (async () => {
@@ -22,6 +22,7 @@ self.addEventListener("install", (event) => {
         ),
       ];
       await cache.addAll(files);
+      await cache.add("/writing-model-v1.js").catch(() => {});
     })(),
   );
 });
@@ -65,6 +66,7 @@ self.addEventListener("fetch", (event) => {
   }
   if (
     url.pathname.startsWith("/_next/static/") ||
+    url.pathname === "/writing-model-v1.js" ||
     [
       "/manifest.webmanifest",
       "/icon.svg",

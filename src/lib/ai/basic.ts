@@ -10,6 +10,7 @@ export function basicReview(
   task: number,
   text: string,
   stage: "editing" | "revising",
+  modelIssues?: Issue[],
 ) {
   const issues: Issue[] = stage === "editing" ? detectFormatting(text) : [];
   function add(category: Issue["category"], start: number, end: number) {
@@ -46,11 +47,17 @@ export function basicReview(
     if (trimmed && !/[.!?…]["”’')\]]*$/.test(trimmed))
       add("punctuation", trimmed.length, trimmed.length);
   } else {
-    const sentences = Array.from(
-      new Intl.Segmenter("en", { granularity: "sentence" }).segment(
-        text.trim(),
-      ),
-    );
+    const sentences =
+      typeof Intl.Segmenter !== "function"
+        ? Array.from(text.trim().matchAll(/[^.!?]+[.!?]*\s*/g), (m) => ({
+            segment: m[0],
+            index: m.index!,
+          }))
+        : Array.from(
+            new Intl.Segmenter("en", { granularity: "sentence" }).segment(
+              text.trim(),
+            ),
+          );
     if (sentences.length < 3) add("development", text.length, text.length);
     const seen = new Set<string>();
     for (const s of sentences) {
@@ -64,11 +71,11 @@ export function basicReview(
   }
   const result = enforcePolicy(
     task,
-    normalizeIssues(issues, text, stage),
+    normalizeIssues([...issues, ...(modelIssues ?? [])], text, stage),
     stage,
   );
   result.message =
-    "Basic check · No AI. " +
+    (modelIssues ? "On-device language check. " : "Basic check · No AI. ") +
     (result.count
       ? result.message
       : "No patterns were flagged. Use the checklist to review your work.") +
@@ -76,6 +83,8 @@ export function basicReview(
       ? ""
       : stage === "editing"
         ? " Only selected language and formatting patterns are checked."
-        : " This checks paragraph length and repeated sentences, not meaning.");
+        : modelIssues
+          ? " Consider whether each sentence supports your topic. The model may miss connections."
+          : " This checks paragraph length and repeated sentences, not meaning.");
   return result;
 }

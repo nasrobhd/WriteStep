@@ -197,6 +197,9 @@ export const geminiProvider: AnalysisProvider = {
 export const providerMode =
   process.env.OLLAMA_MODEL && !process.env.VERCEL
     ? "local"
-    : process.env.GEMINI_API_KEY && process.env.GEMINI_MODEL
+    : !process.env.VERCEL &&
+        process.env.WRITESTEP_ENABLE_GEMINI === "true" &&
+        process.env.GEMINI_API_KEY &&
+        process.env.GEMINI_MODEL
       ? "gemini"
       : "basic";

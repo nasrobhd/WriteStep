@@ -23,7 +23,11 @@ npm run build
 npm start
 ```
 
-## AI configuration
+## Classroom default
+
+The Vercel app analyses English in a browser worker. It loads the model from the same site and sends no paragraphs, topics or progress to an AI endpoint. No key or school server is needed. The model uses winkNLP tags, quantized English word vectors and a limited set of teaching rules. It does not write or grade paragraphs. If the worker fails, a labelled basic check runs locally. See [pilot instructions](docs/CLASSROOM.md).
+
+## Optional server configuration for separate deployments
 
 Set the following **server-only** environment variables in `.env.local` or your host's secret configuration:
 
@@ -34,7 +38,7 @@ Set the following **server-only** environment variables in `.env.local` or your 
 | `WRITESTEP_DATA_DIR` | Writable persistent directory for the anonymous progression/rate-limit SQLite database; defaults to `.data`. |
 | `AI_GLOBAL_REQUESTS_PER_MINUTE` | Per-instance AI quota guard; defaults to 120. Per-session quota is 8 requests/minute. |
 
-AI feedback is a real server integration, not simulated output. Without credentials, learners receive a clearly labelled rule-based check. Self-hosted deployments can also use a loopback Ollama model. **Live AI quality and exhaustive detection have not been verified with real credentials.** Tests use explicitly labelled fixtures at the provider boundary, never a fake production fallback.
+AI feedback is a real server integration, not simulated output. The optional Gemini adapter requires explicit WRITESTEP_ENABLE_GEMINI=true on a separate self-hosted adult deployment. Do not enable it for this classroom. Self-hosted deployments can also use a loopback Ollama model. **Live AI quality and exhaustive detection have not been verified with real credentials.** Tests use explicitly labelled fixtures at the provider boundary, never a fake production fallback.
 
 The adapter follows [Gemini structured output documentation](https://ai.google.dev/gemini-api/docs/structured-output). The rest of the application depends on an `AnalysisProvider` interface, so another provider can be integrated without changing the pedagogy. See [architecture](docs/ARCHITECTURE.md) for security and scaffolding details.
 
@@ -48,7 +52,7 @@ The adapter follows [Gemini structured output documentation](https://ai.google.d
 - Sequential unlocking independent of saving a paragraph. Final completion, Finish, and unlimited independent practice.
 - Server-side progress validation, structured AI analysis, category-based non-corrective feedback, fading policies, deterministic formatting checks, rate limiting, and timeouts.
 - Original vector panda in seven poses, replaceable brand assets, responsive green design, local fonts, keyboard focus, and accessible native checkboxes/dialogs.
-- PWA manifest, regular and maskable icons, offline app-shell caching. AI is never cached.
+- PWA manifest, regular and maskable icons, offline app-shell caching. The public model is cached. Student texts are never added to the service worker cache.
 - Clearly labelled Teacher Dashboard and Revision History **demonstrations only**.
 
 ## Project structure
@@ -76,11 +80,11 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-Browser tests run against a production server, starting one if necessary. Run them with **no live AI credentials**: the default test expects the labelled basic check. Test sessions create only anonymous progression records in the configured database. See [testing](docs/TESTING.md).
+Browser tests run against a production server, starting one if necessary. Run them with **no live AI credentials**: the default browser test expects the on-device check. Test sessions create only anonymous progression records in the configured database. See [testing](docs/TESTING.md).
 
 ## Install and use offline
 
-Visit the production app over HTTPS (localhost is also supported). Use the in-app Install WriteStep button when the browser offers installation, or the browser's Install/Add to Home Screen command. On iOS, use Safari's Share menu. Visit once online and let the service worker finish caching before going offline. Writing, checklists, completion, and the library run locally; AI requests need an internet connection.
+Visit the production app over HTTPS (localhost is also supported). Use the in-app Install WriteStep button when the browser offers installation, or the browser's Install/Add to Home Screen command. On iOS, use Safari's Share menu. Visit once online and let the service worker finish caching before going offline. Writing, checklists, completion, and the library run locally; device checks also work offline after the model has been cached.
 
 ## Deployment and limitations
 

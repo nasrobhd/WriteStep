@@ -16,7 +16,7 @@ npm run build
 npm start
 ```
 
-Set `GEMINI_API_KEY`, `GEMINI_MODEL`, and `WRITESTEP_DATA_DIR` in the deployment's environment. The API key is not needed at build time and must not be committed to Git. Set `PORT` if your host requires a different listening port. Serve the application at the root of its domain; base-path hosting is not configured.
+Set `WRITESTEP_DATA_DIR` if using server sessions. Leave Gemini credentials unset for the school deployment. Set `PORT` if your host requires a different listening port. Serve the application at the root of its domain; base-path hosting is not configured.
 
 For Docker:
 
@@ -47,4 +47,4 @@ No deployment to an external host has been performed as part of this local imple
 
 ## Vercel deployment
 
-Use Next.js with Node 24. Set WRITESTEP_SESSION_SECRET to a server-only random secret (32 bytes or more) for each deployment environment. This enables signed HTTP-only progress cookies across instances instead of persistent SQLite sessions. IndexedDB remains the source of the learner's text. SQLite in /tmp holds only per-instance counters on Vercel. These limits reset on cold starts and cannot enforce shared quotas. Configure provider quotas and shared rate limiting before enabling paid AI. Set GEMINI_MODEL and GEMINI_API_KEY on the server and redeploy to enable feedback.
+Use Next.js with Node 24. Set WRITESTEP_SESSION_SECRET to a server-only random secret (32 bytes or more) for each deployment environment. This enables signed HTTP-only progress cookies across instances instead of persistent SQLite sessions. IndexedDB remains the source of the learner's text. SQLite in /tmp holds only per-instance counters on Vercel. These limits reset on cold starts and cannot enforce shared quotas. Vercel uses on-device feedback regardless of server keys. The npm prebuild step generates the worker from pinned dependencies. When changing the model, version its public filename, client URL and service worker cache together.

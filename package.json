@@ -9,7 +9,9 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test:e2e": "playwright test",
-    "format": "prettier --write src tests *.ts *.json *.md"
+    "format": "prettier --write src tests *.ts *.json *.md",
+    "prebuild": "node scripts/model.mjs && node scripts/check-model.mjs",
+    "predev": "node scripts/model.mjs"
   },
   "keywords": [],
   "author": "",
@@ -22,6 +24,9 @@
     "next": "^16.5.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "wink-embeddings-small-en-50d": "0.0.3",
+    "wink-eng-lite-web-model": "1.8.1",
+    "wink-nlp": "2.4.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -29,6 +34,7 @@
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
+    "esbuild": "0.28.2",
     "prettier": "^3.10.3",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"

@@ -16,7 +16,7 @@ Vitest runs:
 
 ## End-to-end browser tests
 
-Run against a production build with **no live AI credentials** so the default test confirms the labelled rule-based check and verifies that learners can keep writing without losing work:
+Run against a production build with **no live AI credentials** so the default test confirms the on-device model and a separate test forces a rule-based fallback and verifies that learners can keep writing without losing work:
 
 ```sh
 npm run build

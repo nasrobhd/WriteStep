@@ -127,7 +127,9 @@ test("complete learning workflow, recursive editing, persistence, optional libra
   await page.goto("/");
   await expect(page.getByLabel("Whole paragraph")).toHaveValue(paragraph);
   await page.getByRole("button", { name: "Check My Paragraph" }).click();
-  await expect(page.locator(".feedback")).toContainText("Basic check");
+  await expect(page.locator(".feedback")).toContainText(
+    "On-device language check",
+  );
   await expect(page.getByLabel("Whole paragraph")).toHaveValue(paragraph);
   await page.getByRole("button", { name: "Complete Editing" }).click();
   await expect(
@@ -267,9 +269,10 @@ test("offline shell reloads and preserves writing, manifest and icons are instal
     .getByLabel("Topic Sentence", { exact: true })
     .fill("I can write offline.");
   await page.getByRole("button", { name: "Go to Revising" }).click();
-  await expect(
-    page.getByRole("button", { name: "Check My Paragraph" }),
-  ).toBeDisabled();
+  await page.getByRole("button", { name: "Check My Paragraph" }).click();
+  await expect(page.locator(".feedback")).toContainText(
+    "On-device language check",
+  );
   await expect(page.getByRole("status").first()).toContainText("Offline");
   await page.reload();
   await expect(page.getByLabel("Whole paragraph")).toHaveValue(
@@ -383,4 +386,61 @@ test("backup opens in an empty profile, keeps the draft and blocks a second impo
     .click();
   await expect(fresh.locator("input[type=file]")).toHaveCount(0);
   await fresh.close();
+});
+test("device model analyses a topic and grammar without posting work", async ({
+  page,
+}) => {
+  const posts: string[] = [];
+  page.on("request", (r) => {
+    if (r.method() !== "GET" || r.url().includes("/api/")) posts.push(r.url());
+  });
+  await begin(page);
+  await page.getByRole("button", { name: "Explore guiding questions" }).click();
+  await expect(page.locator(".guiding-list")).toContainText(
+    "reader to remember",
+  );
+  await page.getByLabel("Idea 1", { exact: true }).fill("Books");
+  await page.getByRole("button", { name: "Go to Drafting" }).click();
+  await page
+    .getByLabel("Topic Sentence", { exact: true })
+    .fill("I love reading books.");
+  await page
+    .getByLabel("Supporting sentence 1", { exact: true })
+    .fill("Cars have powerful engines.");
+  await page
+    .getByLabel("Concluding Sentence", { exact: true })
+    .fill("She enjoy reading books.");
+  await page.getByRole("button", { name: "Go to Revising" }).click();
+  const check = page.getByRole("button", { name: "Check My Paragraph" });
+  await check.click();
+  await expect(page.locator(".feedback mark")).toContainText(
+    "Cars have powerful engines",
+  );
+  await page.getByRole("button", { name: "Go to Editing" }).click();
+  await check.click();
+  await expect(page.locator(".feedback mark")).toContainText("enjoy");
+  expect(posts).toEqual([]);
+});
+
+test("a blocked model leaves a private basic review available", async ({
+  browser,
+}) => {
+  const context = await browser.newContext({ serviceWorkers: "block" });
+  const page = await context.newPage();
+  const posts: string[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "POST") posts.push(r.url());
+  });
+  await page.route("**/writing-model-v1.js", (r) => r.abort());
+  await begin(page);
+  await page.getByLabel("Idea 1", { exact: true }).fill("School library");
+  await page.getByRole("button", { name: "Go to Drafting" }).click();
+  await page
+    .getByLabel("Topic Sentence", { exact: true })
+    .fill("I read every day.");
+  await page.getByRole("button", { name: "Go to Revising" }).click();
+  await page.getByRole("button", { name: "Check My Paragraph" }).click();
+  await expect(page.locator(".feedback")).toContainText("Basic check · No AI");
+  expect(posts).toEqual([]);
+  await context.close();
 });

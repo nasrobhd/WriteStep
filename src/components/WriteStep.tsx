@@ -33,6 +33,7 @@ import {
   X,
 } from "lucide-react";
 import { localeNames, uiStrings, type Locale } from "@/lib/i18n";
+import { deviceCheck, closeReview } from "@/lib/ai/device";
 import Panda from "./Panda";
 import {
   progressSummary,
@@ -231,6 +232,10 @@ export default function WriteStep({
     const timer = setTimeout(() => setNotice(""), 6000);
     return () => clearTimeout(timer);
   }, [notice]);
+  useEffect(() => {
+    if (independent) closeReview();
+    return () => closeReview();
+  }, [independent]);
   async function sync() {
     const response = await fetch("/api/progress", {
       signal: AbortSignal.timeout(10000),
@@ -247,12 +252,14 @@ export default function WriteStep({
       t.stage >= 2 &&
       t.feedback?.stage === t.stage &&
       t.feedback.text === t.paragraph &&
-      (mode === "basic" || !t.feedback.result.message.startsWith("Basic check"))
+      (mode === "basic"
+        ? t.feedback.result.message.startsWith("On-device")
+        : !t.feedback.result.message.startsWith("Basic check"))
     ) {
       document.querySelector<HTMLElement>(".feedback")?.focus();
       return;
     }
-    if (!online) {
+    if (!online && mode !== "basic") {
       setError(
         "Feedback needs an internet connection. You can keep writing offline.",
       );
@@ -266,6 +273,35 @@ export default function WriteStep({
     setError("");
     try {
       await saveQueue.current;
+      if (mode === "basic") {
+        const result = await deviceCheck({
+          task: t.number,
+          topic: t.topic,
+          text: stage === 0 ? "" : text,
+          stage:
+            stage === 0
+              ? "brainstorming"
+              : stage === 2
+                ? "revising"
+                : "editing",
+        });
+        if (
+          requestId.current !== id ||
+          activeTask(latest.current).id !== taskId
+        )
+          return;
+        if ("questions" in result) setQuestions(result.questions);
+        else {
+          changeTask((task) => ({
+            ...task,
+            feedback: { stage, text, result },
+          }));
+          requestAnimationFrame(() =>
+            document.querySelector<HTMLElement>(".feedback")?.focus(),
+          );
+        }
+        return;
+      }
       await sync();
       const response = await fetch("/api/feedback", {
         signal: AbortSignal.timeout(30000),
@@ -1151,11 +1187,13 @@ export default function WriteStep({
                                   <li key={q}>{q}</li>
                                 ))}
                               </ul>
-                              {!t.complete && mode !== "basic" && (
+                              {!t.complete && (
                                 <button
                                   className="button secondary full"
                                   onClick={check}
-                                  disabled={busy || !online}
+                                  disabled={
+                                    busy || (!online && mode !== "basic")
+                                  }
                                 >
                                   <Sparkles size={16} />
                                   {busy
@@ -1165,7 +1203,7 @@ export default function WriteStep({
                               )}
                               <p className="tiny">
                                 {mode === "basic"
-                                  ? "Use a question to get started."
+                                  ? "Your topic stays on this device. Use a question to get started."
                                   : mode === "local"
                                     ? "Ask the school model using your topic."
                                     : "Asking for questions sends your topic to Gemini. Leave out personal details."}
@@ -1201,7 +1239,7 @@ export default function WriteStep({
                               <Sparkles size={22} />
                               <h3>
                                 {mode === "basic"
-                                  ? "Basic writing check"
+                                  ? "On-device writing check"
                                   : "A fresh look at your writing"}
                               </h3>
                               <p>
@@ -1214,7 +1252,7 @@ export default function WriteStep({
                               <button
                                 className="button full"
                                 onClick={check}
-                                disabled={busy || !online}
+                                disabled={busy || (!online && mode !== "basic")}
                               >
                                 {busy
                                   ? "Reviewing your paragraph…"
@@ -1222,10 +1260,10 @@ export default function WriteStep({
                                 {!busy && <Sparkles size={16} />}
                               </button>
                               <p className="tiny">
-                                {!online
-                                  ? "Connect to the internet to request feedback."
-                                  : mode === "basic"
-                                    ? "Rule-based, without AI. The server checks your current text only when you ask. Leave out personal details."
+                                {mode === "basic"
+                                  ? "Your writing stays in this browser. A small English model and rules suggest what to review. They can miss mistakes."
+                                  : !online
+                                    ? "Connect to the internet to request feedback."
                                     : "This sends your topic and paragraph to " +
                                       (mode === "local"
                                         ? "the school’s local model"
@@ -1610,8 +1648,10 @@ export default function WriteStep({
             On iPhone or iPad, use Safari’s Share menu.
           </p>
           <p>
-            Visit WriteStep online once to prepare offline writing. AI feedback
-            always needs a connection.
+            Visit WriteStep online once to prepare offline writing.{" "}
+            {mode === "basic"
+              ? "Once the language model is cached, checks work offline too."
+              : "Server feedback needs a connection."}
           </p>
           {button(
             "Got it",
