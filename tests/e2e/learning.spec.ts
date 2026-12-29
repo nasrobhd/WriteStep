@@ -127,7 +127,7 @@ test("complete learning workflow, recursive editing, persistence, optional libra
   await page.goto("/");
   await expect(page.getByLabel("Whole paragraph")).toHaveValue(paragraph);
   await page.getByRole("button", { name: "Check My Paragraph" }).click();
-  await expect(page.locator(".alert")).toContainText("not configured");
+  await expect(page.locator(".feedback")).toContainText("Basic check");
   await expect(page.getByLabel("Whole paragraph")).toHaveValue(paragraph);
   await page.getByRole("button", { name: "Complete Editing" }).click();
   await expect(
@@ -179,9 +179,7 @@ test("complete learning workflow, recursive editing, persistence, optional libra
   await page
     .getByRole("button", { name: "Save Paragraph", exact: true })
     .click();
-  await page
-    .getByRole("button", { name: /^My Paragraphs/ })
-    .click();
+  await page.getByRole("button", { name: /^My Paragraphs/ }).click();
   await expect(page.locator(".library-entry")).toHaveCount(2);
   await page.getByText("Read paragraph", { exact: true }).first().click();
   await expect(
@@ -319,4 +317,70 @@ test("mobile and desktop layout, navigation, labelled demos, and screenshots", a
       () => document.documentElement.scrollWidth <= window.innerWidth,
     ),
   ).toBe(true);
+});
+
+test("review sheets fit phones and desktop and keep checklist progress", async ({
+  page,
+}) => {
+  await begin(page);
+  await page.getByLabel("Idea 1", { exact: true }).fill("A library");
+  await page.getByRole("button", { name: "Go to Drafting" }).click();
+  await page
+    .getByLabel("Topic Sentence", { exact: true })
+    .fill("I like books.");
+  await page.getByRole("button", { name: "Go to Revising" }).click();
+  await page.locator(".check-item input").first().check();
+  await expect(page.locator(".checklist progress")).toHaveAttribute(
+    "value",
+    "1",
+  );
+  for (const width of [320, 390, 768, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await expect(page.locator(".sidebar")).toHaveCSS(
+      "visibility",
+      width < 701 ? "hidden" : "visible",
+    );
+    await page.screenshot({
+      path: "test-results/review-" + width + ".png",
+      fullPage: true,
+    });
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width);
+  }
+});
+
+test("backup opens in an empty profile, keeps the draft and blocks a second import", async ({
+  page,
+}) => {
+  await begin(page);
+  await page.getByLabel("Idea 1", { exact: true }).fill("Read a book");
+  const download = page.waitForEvent("download");
+  await page
+    .getByRole("button", { name: /^My Paragraphs/ })
+    .first()
+    .click();
+  await page.getByText("Export progress backup").click();
+  const file = await (await download).path();
+  const fresh = await page.context().browser()!.newPage();
+  await fresh.goto("http://127.0.0.1:3000/");
+  await fresh
+    .getByRole("button", { name: /^My Paragraphs/ })
+    .first()
+    .click();
+  fresh.once("dialog", (dialog) => dialog.accept());
+  await fresh.locator("input[type=file]").setInputFiles(file!);
+  await fresh
+    .getByRole("button", { name: "Continue Learning", exact: true })
+    .click();
+  await expect(fresh.getByLabel("Idea 1", { exact: true })).toHaveValue(
+    "Read a book",
+  );
+  await fresh
+    .getByRole("button", { name: /^My Paragraphs/ })
+    .first()
+    .click();
+  await expect(fresh.locator("input[type=file]")).toHaveCount(0);
+  await fresh.close();
 });

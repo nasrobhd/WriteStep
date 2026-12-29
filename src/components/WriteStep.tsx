@@ -35,6 +35,8 @@ import {
 import { localeNames, uiStrings, type Locale } from "@/lib/i18n";
 import Panda from "./Panda";
 import {
+  progressSummary,
+  highlightRuns,
   activeTask,
   advance,
   goStage,
@@ -51,7 +53,7 @@ import {
   type View,
   type Feedback,
 } from "@/lib/model";
-import { readProgress, writeProgress } from "@/lib/storage";
+import { parseBackup, readProgress, writeProgress } from "@/lib/storage";
 import { editing, revising } from "@/lib/checklists";
 type InstallEvent = Event & {
   prompt: () => Promise<void>;
@@ -65,7 +67,11 @@ const descriptions = [
   "Polish the little details",
 ];
 const moods = ["thinking", "writing", "reading", "editing"] as const;
-export default function WriteStep() {
+export default function WriteStep({
+  mode,
+}: {
+  mode: "local" | "gemini" | "basic";
+}) {
   const [p, setP] = useState<Progress>(initialProgress),
     [ready, setReady] = useState(false),
     [save, setSave] = useState("Loading your progress…"),
@@ -76,6 +82,7 @@ export default function WriteStep() {
     [questions, setQuestions] = useState<string[]>([]),
     [menu, setMenu] = useState(false),
     [install, setInstall] = useState<InstallEvent | null>(null),
+    [preview, setPreview] = useState(false),
     [installHelp, setInstallHelp] = useState(false),
     [deleteId, setDeleteId] = useState<string | null>(null),
     [storageBlocked, setStorageBlocked] = useState(false),
@@ -83,7 +90,8 @@ export default function WriteStep() {
     [theme, setTheme] = useState<"light" | "dark">("light"),
     [locale, setLocale] = useState<Locale>("en");
   const tUI = uiStrings[locale];
-  const latest = useRef(p),
+  const lastSaved = useRef<Progress | null>(null),
+    latest = useRef(p),
     saveQueue = useRef(Promise.resolve()),
     heading = useRef<HTMLHeadingElement>(null),
     channel = useRef<BroadcastChannel | null>(null),
@@ -102,7 +110,9 @@ export default function WriteStep() {
   function changeTask(fn: (t: Task) => Task) {
     const proposed = fn(activeTask(latest.current));
     if (proposed.paragraph.length > 12000) {
-      setError("Your paragraph can contain up to 12,000 characters. Shorten a component before adding more.");
+      setError(
+        "Your paragraph can contain up to 12,000 characters. Shorten a component before adding more.",
+      );
       return;
     }
     change((prev) => {
@@ -127,7 +137,11 @@ export default function WriteStep() {
     readProgress()
       .then((saved) => {
         if (!alive) return;
-        if (saved) setP(saved);
+        if (saved) {
+          lastSaved.current = saved;
+          setP(saved);
+        } else lastSaved.current = latest.current;
+        setSave("Progress saved");
         setReady(true);
       })
       .catch(() => {
@@ -180,12 +194,13 @@ export default function WriteStep() {
   }, []);
   useEffect(() => {
     latest.current = p;
-    if (!ready || storageBlocked || otherTab) return;
+    if (!ready || storageBlocked || otherTab || lastSaved.current === p) return;
     setSave("Saving…");
     saveQueue.current = saveQueue.current
       .then(() => writeProgress(p))
       .then(() => {
-        setSave("Progress saved");
+        lastSaved.current = p;
+        if (latest.current === p) setSave("Progress saved");
         channel.current?.postMessage({ writer: writer.current });
       })
       .catch(() => {
@@ -218,18 +233,28 @@ export default function WriteStep() {
   }, [notice]);
   async function sync() {
     const response = await fetch("/api/progress", {
+      signal: AbortSignal.timeout(10000),
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ tasks: latest.current.tasks }),
+      body: JSON.stringify({ tasks: progressSummary(latest.current.tasks) }),
     });
     const body = await response.json();
     if (!response.ok) throw Error(body.error);
   }
   async function check() {
-    if (independent || t.complete) return;
+    if (independent || t.complete || busy) return;
+    if (
+      t.stage >= 2 &&
+      t.feedback?.stage === t.stage &&
+      t.feedback.text === t.paragraph &&
+      (mode === "basic" || !t.feedback.result.message.startsWith("Basic check"))
+    ) {
+      document.querySelector<HTMLElement>(".feedback")?.focus();
+      return;
+    }
     if (!online) {
       setError(
-        "AI feedback needs an internet connection. You can keep writing offline.",
+        "Feedback needs an internet connection. You can keep writing offline.",
       );
       return;
     }
@@ -243,13 +268,14 @@ export default function WriteStep() {
       await saveQueue.current;
       await sync();
       const response = await fetch("/api/feedback", {
+        signal: AbortSignal.timeout(30000),
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           task: t.number,
           practice: t.practice,
           topic: t.topic,
-          paragraph: text,
+          paragraph: stage === 0 ? "" : text,
           stage:
             stage === 0
               ? "brainstorming"
@@ -263,11 +289,15 @@ export default function WriteStep() {
       if (requestId.current !== id || activeTask(latest.current).id !== taskId)
         return;
       if (stage === 0) setQuestions(data.questions);
-      else
+      else {
         changeTask((task) => ({
           ...task,
           feedback: { stage, text, result: data as Feedback },
         }));
+        requestAnimationFrame(() =>
+          document.querySelector<HTMLElement>(".feedback")?.focus(),
+        );
+      }
     } catch (e) {
       if (requestId.current === id)
         setError(
@@ -304,9 +334,40 @@ export default function WriteStep() {
   }
   function practice() {
     try {
+      if (p.practice && !p.practice.complete) {
+        change((prev) => ({
+          ...prev,
+          activeId: prev.practice!.id,
+          view: "workspace",
+        }));
+        return;
+      }
       change(startPractice);
     } catch (e) {
       setError((e as Error).message);
+    }
+  }
+  async function restoreBackup(file: File) {
+    try {
+      if (file.size > 5000000) throw Error();
+      const restored = parseBackup(JSON.parse(await file.text()));
+      if (
+        latest.current.tasks.some((x) => x.topic || x.reached >= 0) ||
+        latest.current.library.length
+      )
+        throw Error();
+      if (
+        !confirm(
+          "Open this backup in this browser? Only use your own file on a private profile.",
+        )
+      )
+        return;
+      change(() => restored);
+      setNotice("Backup opened. Continue from Home.");
+    } catch {
+      setError(
+        "This backup could not be opened. Choose a valid WriteStep backup under 5 MB in an empty profile.",
+      );
     }
   }
   function exportBackup() {
@@ -548,7 +609,12 @@ export default function WriteStep() {
                   </p>
                   <div className="hero-actions">
                     {allDone
-                      ? button("Practise Again", practice)
+                      ? button(
+                          p.practice && !p.practice.complete
+                            ? "Continue Practice"
+                            : "Practise Again",
+                          practice,
+                        )
                       : hasProgress
                         ? button(tUI.continueLearning, resume)
                         : button(tUI.startLearning, () => navigate("pathway"))}
@@ -561,7 +627,8 @@ export default function WriteStep() {
                   </div>
                   <p className="hero-footnote">
                     <CheckCircle2 size={16} />
-                    Your ideas. Your writing. At your own pace.
+                    Saved in this browser. Use a personal profile on shared
+                    devices.
                   </p>
                 </div>
                 <div className="hero-art">
@@ -699,7 +766,12 @@ export default function WriteStep() {
               <TaskCards tasks={p.tasks} open={openTask} expanded />
               {allDone && (
                 <div className="actions">
-                  {button("Practise Again", practice)}
+                  {button(
+                    p.practice && !p.practice.complete
+                      ? "Continue Practice"
+                      : "Practise Again",
+                    practice,
+                  )}
                 </div>
               )}
               <div className="gentle-note">
@@ -716,7 +788,7 @@ export default function WriteStep() {
           )}
           {p.view === "workspace" && (
             <>
-              <div className="workspace-heading">
+              <div className="workspace-heading" lang="en" dir="ltr">
                 <div>
                   <span className="pill">
                     {t.practice
@@ -746,7 +818,16 @@ export default function WriteStep() {
                             : "Read your paragraph carefully. Focus on language accuracy and writing conventions."}
                   </p>
                 </div>
-                <Panda mood={t.stage < 0 ? "thinking" : moods[t.stage]} small />
+                <Panda
+                  mood={
+                    t.stage < 0
+                      ? "thinking"
+                      : t.stage >= 2
+                        ? "reading"
+                        : moods[t.stage]
+                  }
+                  small
+                />
               </div>
               {t.stage >= 0 && (
                 <nav className="stage-nav" aria-label="Writing stages">
@@ -793,6 +874,7 @@ export default function WriteStep() {
                         changeTask((task) => ({
                           ...task,
                           topic: e.target.value,
+                          feedback: undefined,
                         }))
                       }
                       autoComplete="off"
@@ -833,7 +915,15 @@ export default function WriteStep() {
                       Change topic
                     </button>
                   </div>
-                  <div className="writing-layout">
+                  <div
+                    className={
+                      t.stage >= 2
+                        ? "writing-layout review-layout"
+                        : "writing-layout"
+                    }
+                    lang="en"
+                    dir="ltr"
+                  >
                     <section className="writing-main">
                       {t.stage === 0 ? (
                         <div className="paper">
@@ -872,13 +962,15 @@ export default function WriteStep() {
                             <button
                               className="text-button"
                               onClick={() =>
-                                changeTask((task) => ({
-                                  ...task,
-                                  wholeMode: !task.wholeMode,
-                                }))
+                                t.stage >= 2
+                                  ? setPreview(true)
+                                  : changeTask((task) => ({
+                                      ...task,
+                                      wholeMode: !task.wholeMode,
+                                    }))
                               }
                             >
-                              {t.wholeMode
+                              {t.wholeMode && t.stage === 1
                                 ? "View paragraph components"
                                 : "View whole paragraph"}{" "}
                               <BookOpen size={16} />
@@ -1059,7 +1151,7 @@ export default function WriteStep() {
                                   <li key={q}>{q}</li>
                                 ))}
                               </ul>
-                              {!t.complete && (
+                              {!t.complete && mode !== "basic" && (
                                 <button
                                   className="button secondary full"
                                   onClick={check}
@@ -1072,8 +1164,11 @@ export default function WriteStep() {
                                 </button>
                               )}
                               <p className="tiny">
-                                Questions to help you think. The ideas come from
-                                you.
+                                {mode === "basic"
+                                  ? "Use a question to get started."
+                                  : mode === "local"
+                                    ? "Ask the school model using your topic."
+                                    : "Asking for questions sends your topic to Gemini. Leave out personal details."}
                               </p>
                             </>
                           )}
@@ -1104,7 +1199,11 @@ export default function WriteStep() {
                           {!independent && !t.complete && (
                             <div className="support-card ai-card">
                               <Sparkles size={22} />
-                              <h3>A fresh look at your writing</h3>
+                              <h3>
+                                {mode === "basic"
+                                  ? "Basic writing check"
+                                  : "A fresh look at your writing"}
+                              </h3>
                               <p>
                                 {t.number === 1
                                   ? "Receive explanations and questions to guide your own changes."
@@ -1124,8 +1223,14 @@ export default function WriteStep() {
                               </button>
                               <p className="tiny">
                                 {!online
-                                  ? "Connect to the internet to request AI feedback."
-                                  : "Your topic and paragraph are sent to the AI provider only when you ask. AI can miss issues or make mistakes."}
+                                  ? "Connect to the internet to request feedback."
+                                  : mode === "basic"
+                                    ? "Rule-based, without AI. The server checks your current text only when you ask. Leave out personal details."
+                                    : "This sends your topic and paragraph to " +
+                                      (mode === "local"
+                                        ? "the school’s local model"
+                                        : "Gemini") +
+                                      ". Omit personal details. AI can miss mistakes."}
                               </p>
                             </div>
                           )}
@@ -1150,7 +1255,9 @@ export default function WriteStep() {
                       <ArrowLeft size={17} />,
                     )}
                     <span className="small-label">
-                      Your work is saved as you go.
+                      {save === "Progress saved"
+                        ? "Saved on this device"
+                        : save}
                     </span>
                     {button(
                       t.stage === 3
@@ -1218,7 +1325,12 @@ export default function WriteStep() {
               <div className="actions center">
                 {t.number === 4 ? (
                   <>
-                    {button("Practise Again", practice)}
+                    {button(
+                      p.practice && !p.practice.complete
+                        ? "Continue Practice"
+                        : "Practise Again",
+                      practice,
+                    )}
                     {button(
                       "Finish",
                       () => navigate("home"),
@@ -1248,6 +1360,26 @@ export default function WriteStep() {
                   <Download size={17} />
                   Export progress backup
                 </button>
+              </div>
+              <div className="backup-tools">
+                <p>
+                  Progress stays in this browser. Export a private copy before
+                  changing devices. Open it in an empty browser profile.
+                </p>
+                {!hasProgress && !p.library.length && (
+                  <label>
+                    Open a backup{" "}
+                    <input
+                      type="file"
+                      accept=".json"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) void restoreBackup(file);
+                        e.target.value = "";
+                      }}
+                    />
+                  </label>
+                )}
               </div>
               {!p.library.length ? (
                 <div className="empty-state">
@@ -1297,6 +1429,24 @@ export default function WriteStep() {
                         >
                           <Copy size={16} />
                           Copy
+                        </button>
+                        <button
+                          className="text-button"
+                          onClick={() => {
+                            const url = URL.createObjectURL(
+                              new Blob([entry.topic + "\n\n" + entry.text], {
+                                type: "text/plain;charset=utf-8",
+                              }),
+                            );
+                            const a = document.createElement("a");
+                            a.href = url;
+                            a.download = "WriteStep-paragraph.txt";
+                            a.click();
+                            setTimeout(() => URL.revokeObjectURL(url), 1000);
+                          }}
+                        >
+                          <Download size={16} />
+                          Download text
                         </button>
                         <button
                           className="text-button danger"
@@ -1411,6 +1561,19 @@ export default function WriteStep() {
           <CheckCircle2 size={18} />
           {notice}
         </div>
+      )}
+      {preview && (
+        <Modal title="Your paragraph" close={() => setPreview(false)}>
+          <p className="preview-copy" dir="ltr">
+            {t.paragraph}
+          </p>
+          {button(
+            "Back to writing",
+            () => setPreview(false),
+            true,
+            <Pencil size={16} />,
+          )}
+        </Modal>
       )}
       {deleteId && (
         <Modal
@@ -1619,12 +1782,30 @@ function Checklist({
   change: (fn: (t: Task) => Task) => void;
 }) {
   const groups = task.stage === 2 ? revising : editing;
+  const ticks = groups.flatMap((g, i) =>
+    g.items.map((_, j) => task.checks[task.stage + "-" + i + "-" + j]),
+  );
+  const count = ticks.filter(Boolean).length;
   return (
     <div className="checklist paper">
       <div className="checklist-heading">
-        <CheckCircle2 size={20} />
         <h2>My {task.stage === 2 ? "revising" : "editing"} checklist</h2>
+        <span aria-live="polite">
+          {count} / {ticks.length}
+        </span>
       </div>
+      <progress
+        aria-label="Checklist progress"
+        value={count}
+        max={ticks.length}
+      />
+      <button
+        type="button"
+        className="text-button return-editor"
+        onClick={() => document.getElementById("paragraph")?.focus()}
+      >
+        Return to my paragraph ↑
+      </button>
       {groups.map((group, i) => (
         <fieldset key={group.title}>
           <legend>{group.title}</legend>
@@ -1657,6 +1838,8 @@ function FeedbackPanel({ task }: { task: Task }) {
   return (
     <section
       className={`paper feedback ${stale ? "stale" : ""}`}
+      tabIndex={-1}
+      aria-live="polite"
       aria-label="Paragraph feedback"
     >
       <h2>
@@ -1681,19 +1864,10 @@ function FeedbackPanel({ task }: { task: Task }) {
               (i) => i.start !== undefined && i.end! > i.start,
             ) && (
               <p className="highlighted-paragraph">
-                {task.paragraph.split("").map((char, offset) => {
-                  const highlighted = feedback.result.items.some(
-                    (issue) =>
-                      issue.start !== undefined &&
-                      offset >= issue.start &&
-                      offset < issue.end!,
-                  );
-                  return highlighted ? (
-                    <mark key={offset}>{char}</mark>
-                  ) : (
-                    <span key={offset}>{char}</span>
-                  );
-                })}
+                {highlightRuns(task.paragraph, feedback.result.items).map(
+                  (run, i) =>
+                    run.marked ? <mark key={i}>{run.text}</mark> : run.text,
+                )}
               </p>
             )}
           {feedback.result.items.map((item, i) => (

@@ -36,6 +36,30 @@ async function generate(
   data: object,
   schema: object,
 ): Promise<unknown> {
+  if (process.env.OLLAMA_MODEL && !process.env.VERCEL) {
+    try {
+      const response = await fetch("http://127.0.0.1:11434/api/generate", {
+        method: "POST",
+        redirect: "error",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: process.env.OLLAMA_MODEL,
+          system,
+          prompt: JSON.stringify(data),
+          format: schema,
+          stream: false,
+          options: { temperature: 0 },
+        }),
+        signal: AbortSignal.timeout(18000),
+      });
+      if (!response.ok) throw Error();
+      const result = await response.json();
+      if (!result.done || result.done_reason === "length") throw Error();
+      return JSON.parse(result.response);
+    } catch {
+      throw new AIError("Local model unavailable.");
+    }
+  }
   const key = process.env.GEMINI_API_KEY,
     model = process.env.GEMINI_MODEL;
   if (!key || !model)
@@ -169,3 +193,10 @@ export const geminiProvider: AnalysisProvider = {
     return [...new Set(result.questionIds)].map((i) => questionBank[i]);
   },
 };
+
+export const providerMode =
+  process.env.OLLAMA_MODEL && !process.env.VERCEL
+    ? "local"
+    : process.env.GEMINI_API_KEY && process.env.GEMINI_MODEL
+      ? "gemini"
+      : "basic";

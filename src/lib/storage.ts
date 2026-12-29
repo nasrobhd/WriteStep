@@ -42,3 +42,28 @@ export async function readProgress(): Promise<Progress | null> {
 export async function writeProgress(value: Progress) {
   await (await db()).put("progress", value, "current");
 }
+
+// Strip unknown fields, including external feedback. A new review can be requested.
+export function parseBackup(raw: unknown): Progress {
+  const parsed = progressSchema.parse(raw);
+  const completed = validatedCompleted(parsed.tasks);
+  const active = [...parsed.tasks, parsed.practice].find(
+    (t) => t?.id === parsed.activeId,
+  );
+  if (
+    !active ||
+    active.number > completed + 1 ||
+    (parsed.practice &&
+      (!parsed.practice.practice ||
+        parsed.practice.number !== 4 ||
+        completed !== 4 ||
+        !parsed.practice.id.startsWith("practice-"))) ||
+    (parsed.view === "complete" && !active.complete) ||
+    parsed.tasks.some(
+      (t) => t.stage > t.reached || (t.complete && !t.completedAt),
+    ) ||
+    parsed.library.some((p) => !Number.isFinite(Date.parse(p.date)))
+  )
+    throw Error("Invalid backup.");
+  return { ...parsed, view: "home" };
+}

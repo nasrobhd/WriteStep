@@ -133,7 +133,12 @@ export function splitParagraph(text: string) {
   return {
     paragraph: text,
     topicSentence: segments[0] ?? "",
-    supports: segments.length > 2 ? segments.slice(1, -1) : [""],
+    supports:
+      segments.length > 102
+        ? [...segments.slice(1, 100), segments.slice(100, -1).join("")]
+        : segments.length > 2
+          ? segments.slice(1, -1)
+          : [""],
     conclusion: segments.length > 1 ? segments.at(-1)! : "",
   };
 }
@@ -213,4 +218,47 @@ export function validatedCompleted(raw: unknown): number {
       throw Error("This task is locked.");
   }
   return completed;
+}
+
+// Send completion evidence only. Never send old paragraphs, ideas or feedback.
+export function progressSummary(tasks: Task[]) {
+  return tasks.map((t) => ({
+    ...newTask(t.number),
+    id: t.id,
+    practice: t.practice,
+    done: t.done,
+    stage: t.stage,
+    reached: t.reached,
+    complete: t.complete,
+    topic: t.topic.trim() ? "1" : "",
+    paragraph: t.paragraph.trim() ? "1" : "",
+    ideas: [t.ideas.some((i) => i.trim()) ? "1" : ""],
+  }));
+}
+
+// Merge overlapping ranges so the editor renders runs instead of one DOM node per character.
+export function highlightRuns(text: string, items: Feedback["items"]) {
+  const ranges = items
+    .flatMap(({ start, end }) =>
+      start !== undefined &&
+      end !== undefined &&
+      start >= 0 &&
+      end > start &&
+      end <= text.length
+        ? [{ start, end }]
+        : [],
+    )
+    .sort((a, b) => a.start - b.start);
+  const runs: { text: string; marked: boolean }[] = [];
+  let pos = 0;
+  for (let i = 0; i < ranges.length; i++) {
+    let { start, end } = ranges[i];
+    while (i + 1 < ranges.length && ranges[i + 1].start <= end)
+      end = Math.max(end, ranges[++i].end);
+    if (pos < start) runs.push({ text: text.slice(pos, start), marked: false });
+    runs.push({ text: text.slice(start, end), marked: true });
+    pos = end;
+  }
+  if (pos < text.length) runs.push({ text: text.slice(pos), marked: false });
+  return runs;
 }

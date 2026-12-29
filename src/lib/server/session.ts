@@ -14,7 +14,7 @@ function db() {
     mkdirSync(dir, { recursive: true });
     database = new DatabaseSync(join(dir, "progress.sqlite"));
     database.exec(
-      "PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY, completed INTEGER NOT NULL DEFAULT 0, updated INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS limits(key TEXT PRIMARY KEY, count INTEGER NOT NULL, reset INTEGER NOT NULL);",
+      "PRAGMA busy_timeout=3000; PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY, completed INTEGER NOT NULL DEFAULT 0, updated INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS limits(key TEXT PRIMARY KEY, count INTEGER NOT NULL, reset INTEGER NOT NULL); CREATE INDEX IF NOT EXISTS limit_expiry ON limits(reset);",
     );
   }
   return database;
@@ -83,17 +83,15 @@ export async function setCompleted(id: string, completed: number) {
 }
 export function rateLimit(key: string, max = 12, window = 60000) {
   const now = Date.now();
-  db().prepare("DELETE FROM limits WHERE reset < ?").run(now);
-  const row = db()
-    .prepare("SELECT count,reset FROM limits WHERE key=?")
-    .get(key) as { count: number; reset: number } | undefined;
-  if (row && row.count >= max)
-    throw new HttpError("Too many requests. Wait a minute and try again.", 429);
-  db()
+  const conn = db();
+  conn.prepare("DELETE FROM limits WHERE reset <= ?").run(now);
+  const written = conn
     .prepare(
-      "INSERT INTO limits(key,count,reset) VALUES(?,1,?) ON CONFLICT(key) DO UPDATE SET count=count+1",
+      "INSERT INTO limits(key,count,reset) VALUES(?,1,?) ON CONFLICT(key) DO UPDATE SET count=count+1 WHERE count < ?",
     )
-    .run(key, now + window);
+    .run(key, now + window, max);
+  if (!written.changes)
+    throw new HttpError("Too many requests. Wait a minute and try again.", 429);
 }
 export class HttpError extends Error {
   constructor(
@@ -150,16 +148,28 @@ export async function readJSON(request: Request) {
 }
 export function errorResponse(e: unknown) {
   const status =
-    e && typeof e === "object" && "status" in e ? Number(e.status) : 400;
+    e instanceof HttpError
+      ? e.status
+      : e instanceof Error &&
+          (e.name === "ZodError" ||
+            [
+              "Finish the earlier stages first.",
+              "This task is locked.",
+              "Invalid pathway.",
+            ].includes(e.message))
+        ? 400
+        : 503;
+  const headers: Record<string, string> = { "Cache-Control": "no-store" };
+  if (status === 429) headers["Retry-After"] = "60";
   return Response.json(
     {
       error:
-        status >= 500 && !(e instanceof Error)
-          ? "The service is unavailable."
-          : e instanceof Error && e.name !== "ZodError"
-            ? e.message
-            : "Please check the submitted information.",
+        e instanceof HttpError
+          ? e.message
+          : status === 400
+            ? "Please check the submitted information."
+            : "Service unavailable. Keep writing and try again later.",
     },
-    { status, headers: { "Cache-Control": "no-store" } },
+    { status, headers },
   );
 }

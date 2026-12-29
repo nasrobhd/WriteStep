@@ -1,5 +1,7 @@
 # WriteStep
 
+[Classroom pilot guide](docs/CLASSROOM.md) · [Local 60-session rehearsal](scripts/classroom.mjs)
+
 A functional, local-first educational writing application. Learners complete exactly four tasks, each with brainstorming, drafting, revising, and editing. AI support fades across Tasks 1–3; Task 4 and subsequent independent practice have no AI assistance.
 
 ## Run locally
@@ -30,9 +32,9 @@ Set the following **server-only** environment variables in `.env.local` or your 
 | `GEMINI_API_KEY` | Google Gemini API credential. Never use a `NEXT_PUBLIC_` prefix. |
 | `GEMINI_MODEL` | An available model supporting the `generateContent` API and structured JSON output; the example uses `gemini-2.5-flash`. Confirm availability for your account. |
 | `WRITESTEP_DATA_DIR` | Writable persistent directory for the anonymous progression/rate-limit SQLite database; defaults to `.data`. |
-| `AI_GLOBAL_REQUESTS_PER_MINUTE` | Global server AI quota guard; defaults to 120. Per-session quota is 8 requests/minute. |
+| `AI_GLOBAL_REQUESTS_PER_MINUTE` | Per-instance AI quota guard; defaults to 120. Per-session quota is 8 requests/minute. |
 
-AI feedback is a real server integration, not simulated output. With no credentials, the interface explains that feedback is unavailable and lets the learner continue. **Live AI quality and exhaustive detection have not been verified with real credentials.** Tests use explicitly labelled fixtures at the provider boundary, never a fake production fallback.
+AI feedback is a real server integration, not simulated output. Without credentials, learners receive a clearly labelled rule-based check. Self-hosted deployments can also use a loopback Ollama model. **Live AI quality and exhaustive detection have not been verified with real credentials.** Tests use explicitly labelled fixtures at the provider boundary, never a fake production fallback.
 
 The adapter follows [Gemini structured output documentation](https://ai.google.dev/gemini-api/docs/structured-output). The rest of the application depends on an `AnalysisProvider` interface, so another provider can be integrated without changing the pedagogy. See [architecture](docs/ARCHITECTURE.md) for security and scaffolding details.
 
@@ -74,7 +76,7 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-Browser tests run against a production server, starting one if necessary. Run them with **no live AI credentials**: the failure-path test deliberately expects the unconfigured-service message. Test sessions create only anonymous progression records in the configured database. See [testing](docs/TESTING.md).
+Browser tests run against a production server, starting one if necessary. Run them with **no live AI credentials**: the default test expects the labelled basic check. Test sessions create only anonymous progression records in the configured database. See [testing](docs/TESTING.md).
 
 ## Install and use offline
 
@@ -86,6 +88,6 @@ Deploy to a **single Node service with persistent disk**, not an ephemeral serve
 
 The referenced PDF and two visual reference images were not included in the provided attachment. Implementation follows the supplied written specification, palette, and checklist wording. Exact visual matching to those missing references is pending.
 
-Progress is specific to this browser/profile. Clearing site data, private browsing, storage eviction, or switching devices can remove or hide local work; export a backup before changing devices. There is no account synchronization. Backup export is JSON; there is currently no in-app import interface. Server progression records contain only an anonymous ID and completion count, not a writing backup.
+Progress is specific to this browser/profile. Clearing site data, private browsing, storage eviction, or switching devices can remove or hide local work; export a backup before changing devices. There is no account synchronization. Backup export is JSON; import it in My Paragraphs on an empty browser profile. Server progression records contain only an anonymous ID and completion count, not a writing backup.
 
 This is a learning tool, not a secure examination platform. Server validation rejects nonsequential/malformed progress and restricts feedback to the stored current task, but cannot prove that a human performed each step on a client-owned offline device. AI detection is probabilistic; there is no guarantee of perfect or exhaustive review. See the architecture document for additional boundaries.

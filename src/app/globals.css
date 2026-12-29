@@ -2318,3 +2318,331 @@ h1:focus {
     margin-right: 0;
   }
 }
+
+/* Student workspace and self-assessment sheets */
+:root {
+  --leaf: #dfefd6;
+  --edge: #ccdfc8;
+  --muted: #526456;
+}
+[data-theme="dark"] {
+  --leaf: #203e2c;
+  --edge: #36523f;
+  --muted: #b8cabc;
+}
+.workspace-heading {
+  flex-direction: row-reverse;
+  justify-content: flex-end;
+  align-items: center;
+  background: var(--leaf);
+  border: 1px solid var(--edge);
+  border-radius: 24px;
+  padding: 18px 24px;
+  gap: 20px;
+  margin-bottom: 18px;
+}
+.workspace-heading > div {
+  border-left: 2px solid var(--green);
+  padding-left: 22px;
+  flex: 1;
+}
+.workspace-heading .panda-small {
+  width: clamp(104px, 11vw, 146px);
+  margin: 0;
+}
+.workspace-heading h1 {
+  color: var(--deep);
+  font-size: clamp(30px, 3.1vw, 46px);
+  margin: 6px 0;
+}
+.workspace-heading p {
+  font-size: 16px;
+  color: var(--ink);
+  line-height: 1.42;
+}
+.workspace-heading .pill {
+  background: var(--paper);
+  font-size: 12px;
+  color: var(--deep);
+}
+.writing-aside .checklist.paper {
+  border: none;
+  background: none;
+  padding: 0;
+  overflow: visible;
+  min-width: 0;
+}
+.checklist .checklist-heading {
+  background: transparent;
+  padding: 0 0 9px;
+  justify-content: space-between;
+  color: var(--deep);
+}
+.checklist-heading span {
+  font-weight: 700;
+  white-space: nowrap;
+}
+.checklist progress {
+  display: block;
+  width: 100%;
+  height: 7px;
+  accent-color: var(--green);
+  border: none;
+  overflow: hidden;
+  border-radius: 8px;
+}
+.checklist progress::-webkit-progress-bar {
+  background: var(--edge);
+}
+.checklist progress::-webkit-progress-value {
+  background: var(--green);
+}
+.checklist fieldset,
+.checklist fieldset:last-child {
+  min-width: 0;
+  border: 1px solid var(--edge);
+  border-radius: 17px;
+  margin: 14px 0 0;
+  padding: 0 0 7px;
+  background: var(--paper);
+  overflow: hidden;
+}
+.checklist fieldset:last-child {
+  background: var(--leaf);
+}
+.checklist fieldset legend {
+  font:
+    800 18px/1.25 Nunito,
+    sans-serif;
+  background: var(--leaf);
+  color: var(--deep);
+  padding: 10px 17px;
+  margin: 0 0 5px;
+}
+.checklist .check-item {
+  min-height: 45px;
+  padding: 8px 17px;
+  line-height: 1.43;
+  font-size: 15px;
+  color: var(--ink);
+  gap: 13px;
+}
+.check-item:hover,
+.check-item:focus-within {
+  background: color-mix(in srgb, var(--green) 6%, transparent);
+}
+.checklist .check-item input {
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  appearance: none;
+  border: 2px solid var(--green);
+  border-radius: 6px;
+  background: var(--paper);
+  display: grid;
+  place-items: center;
+}
+.checklist .check-item input:checked {
+  background: var(--green);
+}
+.check-item input:checked::before {
+  content: "";
+  width: 6px;
+  height: 11px;
+  border: solid var(--paper);
+  border-width: 0 2px 2px 0;
+  transform: translateY(-1px) rotate(45deg);
+}
+.review-layout .ai-card {
+  order: -1;
+}
+.review-layout .writing-main:has(.feedback) {
+  position: static;
+}
+.return-editor {
+  display: none;
+}
+.stage-footer .button {
+  border-radius: 32px;
+  min-height: 48px;
+  min-width: 180px;
+  font-size: 15px;
+}
+.backup-tools {
+  background: var(--leaf);
+  border-radius: 16px;
+  padding: 16px 20px;
+  margin: 18px 0;
+  color: var(--ink);
+}
+.backup-tools label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+}
+.backup-tools input {
+  max-width: 100%;
+}
+.feedback,
+.whole-editor {
+  scroll-margin-top: 96px;
+}
+.feedback > p,
+.support-card .tiny,
+.workspace-content .field-help,
+.topic-bar > span,
+.hero-footnote {
+  font-size: 14px;
+}
+.editor-footer {
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.editor-footer span {
+  font-size: 12px;
+}
+.writing-layout textarea,
+.writing-layout input[type="text"],
+.topic-paper input {
+  font-size: 16px;
+}
+.writing-layout textarea {
+  direction: ltr;
+}
+.writing-main,
+.writing-aside,
+.topic-bar > span {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+@media (min-width: 961px) {
+  .review-layout {
+    grid-template-columns: minmax(0, 1.2fr) minmax(335px, 1fr);
+  }
+  .review-layout .writing-main {
+    position: sticky;
+    top: 86px;
+  }
+  .review-layout .whole-editor {
+    min-height: clamp(220px, 36vh, 450px);
+  }
+}
+@media (max-width: 960px) {
+  .review-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .checklist .return-editor {
+    display: flex;
+    position: sticky;
+    top: 74px;
+    z-index: 2;
+    background: var(--paper);
+    border: 1px solid var(--edge);
+    border-radius: 24px;
+    padding: 9px 15px;
+    margin: 12px 0 0 auto;
+    box-shadow: 0 2px 7px #103e2110;
+  }
+  .review-layout .whole-editor {
+    min-height: 210px;
+  }
+}
+@media (max-width: 650px) {
+  .workspace-heading {
+    padding: 14px 12px 14px 6px;
+    gap: 7px;
+    border-radius: 18px;
+  }
+  .workspace-heading .panda-small {
+    width: 23%;
+    max-width: 90px;
+  }
+  .workspace-heading > div {
+    padding-left: 12px;
+    border-width: 1px;
+  }
+  .workspace-heading h1 {
+    font-size: 27px;
+    line-height: 1.1;
+  }
+  .workspace-heading p {
+    font-size: 14px;
+  }
+  .workspace-heading .pill {
+    font-size: 11px;
+    flex-wrap: wrap;
+    line-height: 1.3;
+  }
+  .stage-footer .button {
+    min-width: 0;
+    flex: 1;
+    padding: 10px 7px;
+    font-size: 13px;
+  }
+  .stage-footer .button svg {
+    display: none;
+  }
+  .checklist .check-item {
+    padding: 9px 13px;
+  }
+  .stage-nav button strong {
+    font-size: 11px;
+  }
+  .stage-nav button {
+    min-width: 0;
+  }
+  .topic-bar {
+    flex-wrap: wrap;
+  }
+}
+@media (forced-colors: active) {
+  .checklist .check-item input {
+    appearance: auto;
+  }
+}
+@media (max-width: 560px) {
+  .topbar .breadcrumb {
+    display: none;
+  }
+  .topbar {
+    padding-inline: 12px;
+    gap: 6px;
+  }
+  .topbar .row {
+    min-width: 0;
+  }
+  .topbar .save-state {
+    font-size: 11px;
+  }
+  .stage-nav {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .stage-nav button strong {
+    font-size: clamp(9px, 2.68vw, 12px);
+    letter-spacing: -0.1px;
+  }
+}
+@media (max-width: 359px) {
+  .stage-nav button:first-child strong {
+    font-size: 8px;
+  }
+  .main-content {
+    padding-inline: 14px;
+  }
+}
+.preview-copy {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 18px;
+  line-height: 1.8;
+  max-height: 52vh;
+  overflow: auto;
+  padding: 10px 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .check-item input {
+    transition: background-color 0.15s ease;
+  }
+}
